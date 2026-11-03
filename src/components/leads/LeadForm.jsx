@@ -59,7 +59,8 @@ export default function LeadForm({ onDone }) {
     await createNotification(profile.companyId, {
       type: 'new_lead',
       message: `New lead: ${form.fullName} via ${form.source}`,
-      leadId: leadRef.id
+      leadId: leadRef.id,
+      userId: form.assignedConsultantId || null
     });
 
     await enrollLeadInMatchingSequences(profile.companyId, leadRef.id);

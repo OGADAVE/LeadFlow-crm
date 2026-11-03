@@ -1,11 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import Topbar from '../layout/Topbar';
 import { useConsultants } from '../../hooks/useConsultants';
 import { useLeads } from '../../hooks/useLeads';
+import { useAuth } from '../../context/AuthContext';
+import { callWorker } from '../../lib/api';
 
 export default function ConsultantList() {
   const { consultants, loading } = useConsultants();
   const { leads } = useLeads();
+  const { profile } = useAuth();
+  const [recomputing, setRecomputing] = useState(false);
+  const [recomputeResult, setRecomputeResult] = useState(null);
+  const isAdmin = profile?.role === 'admin';
 
   const withMetrics = useMemo(() => {
     return consultants.map((c) => {
@@ -16,10 +23,48 @@ export default function ConsultantList() {
     });
   }, [consultants, leads]);
 
+  async function handleRecompute() {
+    setRecomputing(true);
+    setRecomputeResult(null);
+    try {
+      const result = await callWorker('/api/trigger-metrics-recompute', {});
+      setRecomputeResult({ ok: true, updated: result.updated });
+    } catch (err) {
+      setRecomputeResult({ ok: false, message: err.message });
+    } finally {
+      setRecomputing(false);
+    }
+  }
+
   return (
     <div>
       <Topbar title="Consultants" subtitle={`${consultants.length} on the team`} />
       <div className="p-4 sm:p-8">
+        {isAdmin && (
+          <div className="mb-6 flex items-center gap-3 flex-wrap">
+            <button
+              onClick={handleRecompute}
+              disabled={recomputing}
+              className="flex items-center gap-1.5 text-sm border border-border text-subtle rounded-lg px-4 py-2 hover:bg-raised hover:text-ink transition-colors disabled:opacity-50"
+            >
+              <RefreshCw size={14} />
+              {recomputing ? 'Recomputing…' : 'Recompute stored metrics now'}
+            </button>
+            {recomputeResult && (
+              <span className={`text-xs ${recomputeResult.ok ? 'text-success' : 'text-danger'}`}>
+                {recomputeResult.ok
+                  ? `${recomputeResult.updated} consultant record(s) updated.`
+                  : `Failed: ${recomputeResult.message}`}
+              </span>
+            )}
+          </div>
+        )}
+        <p className="text-xs text-subtle mb-4">
+          The numbers below are computed live from your leads on every page load — always
+          accurate. The stored values on each consultant's own record refresh hourly (or
+          on demand above), for other parts of the system that read them without pulling
+          every lead.
+        </p>
         {loading ? (
           <p className="text-subtle text-sm">Loading roster…</p>
         ) : withMetrics.length === 0 ? (

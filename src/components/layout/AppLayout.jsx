@@ -11,7 +11,9 @@ import ConsultantList from '../consultants/ConsultantList';
 import ConsultantDashboard from '../consultants/ConsultantDashboard';
 import EmailTemplateList from '../emailTemplates/EmailTemplateList';
 import SequenceList from '../automation/SequenceList';
+import CampaignList from '../campaigns/CampaignList';
 import AnalyticsPage from '../analytics/AnalyticsPage';
+import CompanySettings from '../settings/CompanySettings';
 import InviteUser from '../auth/InviteUser';
 import ProtectedRoute from '../auth/ProtectedRoute';
 
@@ -33,7 +35,9 @@ export default function AppLayout() {
           <Route path="/my-dashboard" element={<ConsultantDashboard />} />
           <Route path="/email-templates" element={<EmailTemplateList />} />
           <Route path="/automation" element={<SequenceList />} />
+          <Route path="/campaigns" element={<CampaignList />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/settings" element={<CompanySettings />} />
           <Route
             path="/invite"
             element={

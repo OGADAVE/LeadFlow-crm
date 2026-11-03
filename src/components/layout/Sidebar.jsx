@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
-import { LayoutDashboard, Users, KanbanSquare, Building2, UserCog, UserPlus, LogOut, X, Mail, Zap, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Users, KanbanSquare, Building2, UserCog, UserPlus, LogOut, X, Mail, Zap, BarChart3, Megaphone, Settings } from 'lucide-react';
 import { auth } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import Logo from './Logo';
@@ -13,6 +13,7 @@ const links = [
   { to: '/consultants', label: 'Consultants', icon: UserCog },
   { to: '/email-templates', label: 'Email Templates', icon: Mail },
   { to: '/automation', label: 'Automation', icon: Zap },
+  { to: '/campaigns', label: 'Campaigns', icon: Megaphone },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 }
 ];
 
@@ -58,6 +59,7 @@ export default function Sidebar({ open, onClose }) {
             />
           ))}
           {isAdmin && <SidebarLink to="/invite" label="Invite Team" icon={UserPlus} onNavigate={onClose} />}
+          {isAdmin && <SidebarLink to="/settings" label="Company Settings" icon={Settings} onNavigate={onClose} />}
         </nav>
 
         <div className="border-t border-border px-4 py-4">

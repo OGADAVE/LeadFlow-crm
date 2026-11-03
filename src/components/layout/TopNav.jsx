@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, orderBy, query, limit, doc, updateDoc } from 'firebase/firestore';
 import { Search, Bell, Menu } from 'lucide-react';
@@ -17,23 +17,35 @@ function timeAgo(date) {
 }
 
 export default function TopNav({ onMenuClick }) {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const navigate = useNavigate();
   const [searchValue, setSearchValue] = useState('');
-  const [notifications, setNotifications] = useState([]);
+  const [rawNotifications, setRawNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
     if (!profile?.companyId) return;
+    // Fetch a bigger pool than we'll display — non-admins filter this down
+    // client-side (see notifications below), so 10 raw docs could leave a
+    // consultant with a near-empty list even when relevant ones exist further back.
     const q = query(
       collection(db, 'companies', profile.companyId, 'notifications'),
       orderBy('createdAt', 'desc'),
-      limit(10)
+      limit(40)
     );
     return onSnapshot(q, (snap) => {
-      setNotifications(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setRawNotifications(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
   }, [profile?.companyId]);
+
+  // Admins see every company notification; everyone else sees company-wide
+  // ones (userId null) plus anything specifically targeted at them.
+  const notifications = useMemo(() => {
+    const isAdmin = profile?.role === 'admin';
+    return rawNotifications
+      .filter((n) => isAdmin || !n.userId || n.userId === user?.uid)
+      .slice(0, 10);
+  }, [rawNotifications, profile?.role, user?.uid]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 

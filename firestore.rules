@@ -77,6 +77,17 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /campaigns/{campaignId} {
+        // Admin creates/edits a campaign's draft fields (name, audience,
+        // template, schedule) directly. The actual send — resolving the
+        // audience, sending via Brevo, and writing status/sentAt/counts —
+        // only ever happens through the Worker (service account bypasses
+        // these rules entirely), whether triggered immediately or by the
+        // scheduled Cron scan.
+        allow read: if belongsToCompany(companyId);
+        allow write: if isAdmin(companyId);
+      }
+
       match /whatsappClicks/{clickId} {
         allow read, create: if belongsToCompany(companyId);
         allow update, delete: if false;

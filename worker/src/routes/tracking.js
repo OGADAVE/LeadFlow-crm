@@ -1,4 +1,4 @@
-import { addDoc } from '../lib/firestore.js';
+import { addDoc, getDoc } from '../lib/firestore.js';
 
 // A 1x1 transparent GIF, served as the tracking pixel.
 const PIXEL_BYTES = Uint8Array.from(
@@ -17,13 +17,14 @@ export async function handleTrackOpen(request, env) {
   const companyId = url.searchParams.get('companyId');
   const leadId = url.searchParams.get('leadId');
   const templateId = url.searchParams.get('templateId');
+  const campaignId = url.searchParams.get('campaignId');
 
   if (companyId && leadId) {
     const now = new Date();
     try {
       await addDoc(env, `companies/${companyId}/leads/${leadId}/timeline`, {
         type: 'email_opened',
-        meta: { templateId: templateId || null },
+        meta: { templateId: templateId || null, campaignId: campaignId || null },
         createdAt: now,
         actorUserId: 'system'
       });
@@ -52,6 +53,7 @@ export async function handleTrackClick(request, env) {
   const companyId = url.searchParams.get('companyId');
   const leadId = url.searchParams.get('leadId');
   const destination = url.searchParams.get('url');
+  const campaignId = url.searchParams.get('campaignId');
 
   if (!destination) {
     return new Response('Missing url parameter', { status: 400 });
@@ -62,15 +64,18 @@ export async function handleTrackClick(request, env) {
     try {
       await addDoc(env, `companies/${companyId}/leads/${leadId}/timeline`, {
         type: 'email_clicked',
-        meta: { destination },
+        meta: { destination, campaignId: campaignId || null },
         createdAt: now,
         actorUserId: 'system'
       });
+
+      const lead = await getDoc(env, `companies/${companyId}/leads/${leadId}`);
 
       await addDoc(env, `companies/${companyId}/notifications`, {
         type: 'email_clicked',
         message: `A lead clicked a link in your email`,
         leadId,
+        userId: lead?.assignedConsultantId || null,
         read: false,
         createdAt: now
       });

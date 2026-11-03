@@ -5,13 +5,29 @@ import { runSequenceSend } from './routes/sendSequenceEmails.js';
 import { handleTrackOpen, handleTrackClick } from './routes/tracking.js';
 import { handleTriggerFollowUpScan } from './routes/triggerFollowUpScan.js';
 import { runDailyFollowUpScan } from './routes/dailyFollowUpScan.js';
+import { handleGenerateEmail } from './routes/aiEmailWriter.js';
+import { handleSendManualEmail } from './routes/sendManualEmail.js';
+import { handleSendCampaignNow } from './routes/sendCampaignNow.js';
+import { handleTriggerDueCampaigns } from './routes/triggerDueCampaigns.js';
+import { runDueCampaigns } from './routes/sendCampaign.js';
+import { handleRecommendAction } from './routes/recommendAction.js';
+import { handleTriggerMetricsRecompute } from './routes/triggerMetricsRecompute.js';
+import { recomputeConsultantMetrics } from './routes/recomputeConsultantMetrics.js';
 
-// Restrict this to your actual frontend origin(s) once you know them —
-// e.g. ['https://leadflow.ogadaveconcepts.com.ng', 'http://localhost:5173']
-const ALLOWED_ORIGINS = ['*'];
+// Update this before real launch — with '*', any website can call your
+// Worker's endpoints from a visitor's browser (the ID-token check still
+// blocks unauthenticated calls, but this is still worth tightening).
+// Include your local dev URL and your production frontend's exact origin(s).
+const ALLOWED_ORIGINS = [
+  'http://localhost:5173'
+  // 'https://leadflow.ogadaveconcepts.com.ng',
+];
 
 function corsHeaders(origin) {
-  const allowOrigin = ALLOWED_ORIGINS.includes('*') ? '*' : origin;
+  // Only ever echoes back an Origin that's actually in the allowlist —
+  // never a blind echo of whatever the request claims, and never '*'
+  // once real origins are listed here.
+  const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -44,6 +60,18 @@ export default {
         response = await handleTrackClick(request, env);
       } else if (url.pathname === '/api/trigger-followup-scan' && request.method === 'POST') {
         response = await handleTriggerFollowUpScan(request, env);
+      } else if (url.pathname === '/api/ai/generate-email' && request.method === 'POST') {
+        response = await handleGenerateEmail(request, env);
+      } else if (url.pathname === '/api/send-manual-email' && request.method === 'POST') {
+        response = await handleSendManualEmail(request, env);
+      } else if (url.pathname === '/api/send-campaign-now' && request.method === 'POST') {
+        response = await handleSendCampaignNow(request, env);
+      } else if (url.pathname === '/api/trigger-due-campaigns' && request.method === 'POST') {
+        response = await handleTriggerDueCampaigns(request, env);
+      } else if (url.pathname === '/api/ai/recommend-action' && request.method === 'POST') {
+        response = await handleRecommendAction(request, env);
+      } else if (url.pathname === '/api/trigger-metrics-recompute' && request.method === 'POST') {
+        response = await handleTriggerMetricsRecompute(request, env);
       } else {
         response = new Response(JSON.stringify({ error: 'Not found' }), {
           status: 404,
@@ -72,6 +100,8 @@ export default {
       ctx.waitUntil(runDailyFollowUpScan(env));
     } else {
       ctx.waitUntil(runSequenceSend(env));
+      ctx.waitUntil(runDueCampaigns(env));
+      ctx.waitUntil(recomputeConsultantMetrics(env));
     }
   }
 };

@@ -7,7 +7,7 @@ export default function QuickActions() {
   const actions = [
     { label: 'Add Lead', icon: UserPlus, onClick: () => navigate('/leads') },
     { label: 'Add Property', icon: Building2, onClick: () => navigate('/properties') },
-    { label: 'Create Campaign', icon: Megaphone, disabled: true },
+    { label: 'Create Campaign', icon: Megaphone, onClick: () => navigate('/campaigns') },
     { label: 'Send Email', icon: Mail, disabled: true }
   ];
 

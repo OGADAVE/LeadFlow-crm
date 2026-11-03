@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
 
 // Replace with your LeadFlow Firebase project config
 const firebaseConfig = {
@@ -16,4 +15,6 @@ const firebaseConfig = {
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const functions = getFunctions(app);
+// No `functions` export — Cloud Functions were replaced entirely by the
+// Cloudflare Worker (see src/lib/api.js's callWorker). Kept out deliberately
+// so nobody's tempted to reach for httpsCallable() again by accident.

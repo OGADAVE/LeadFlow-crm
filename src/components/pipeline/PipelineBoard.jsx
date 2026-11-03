@@ -53,7 +53,8 @@ export default function PipelineBoard() {
     await createNotification(profile.companyId, {
       type: 'lead_status_changed',
       message: `${lead.fullName} moved to ${stageLabel}`,
-      leadId
+      leadId,
+      userId: lead.assignedConsultantId || null
     });
   }
 

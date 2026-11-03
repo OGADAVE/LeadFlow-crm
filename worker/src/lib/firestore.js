@@ -208,6 +208,224 @@ export async function getDueFollowUps(env, nowDate) {
 }
 
 /**
+ * Lists documents in a specific subcollection (not a collectionGroup) — e.g.
+ * the most recent timeline events for one particular lead. Uses Firestore's
+ * default single-field indexes, which always exist for COLLECTION-scoped
+ * queries, so this never needs a new entry in firestore.indexes.json.
+ */
+export async function listDocs(env, parentPath, collectionId, { orderByField, direction = 'DESCENDING', limitCount = 10 } = {}) {
+  const token = await getGoogleAccessToken(env);
+  const projectId = getProjectId(env);
+
+  const structuredQuery = { from: [{ collectionId }], limit: limitCount };
+  if (orderByField) {
+    structuredQuery.orderBy = [{ field: { fieldPath: orderByField }, direction }];
+  }
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${parentPath}:runQuery`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ structuredQuery })
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Firestore listDocs failed for ${parentPath}/${collectionId}: ${res.status} ${text}`);
+  }
+
+  const results = await res.json();
+  return results
+    .filter((r) => r.document)
+    .map((r) => {
+      const parts = r.document.name.split('/');
+      return { id: parts[parts.length - 1], ...fromFirestoreFields(r.document.fields || {}) };
+    });
+}
+
+/**
+ * Lists documents in a specific subcollection matching one or more equality
+ * filters, e.g. queryDocs(env, 'companies/x/leads', 'leads', { filters: [
+ * { field: 'source', value: 'facebook' }, { field: 'status', value: 'new' } ] }).
+ * All filters are EQUAL and combined with AND — this only ever needs
+ * equality filters (audience matching), so it never runs into Firestore's
+ * one-inequality-field limit.
+ */
+export async function queryDocs(env, parentPath, collectionId, { filters = [], limitCount = 1000 } = {}) {
+  const token = await getGoogleAccessToken(env);
+  const projectId = getProjectId(env);
+
+  const structuredQuery = { from: [{ collectionId }], limit: limitCount };
+  if (filters.length === 1) {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: filters[0].field },
+        op: 'EQUAL',
+        value: toFirestoreValue(filters[0].value)
+      }
+    };
+  } else if (filters.length > 1) {
+    structuredQuery.where = {
+      compositeFilter: {
+        op: 'AND',
+        filters: filters.map((f) => ({
+          fieldFilter: {
+            field: { fieldPath: f.field },
+            op: 'EQUAL',
+            value: toFirestoreValue(f.value)
+          }
+        }))
+      }
+    };
+  }
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${parentPath}:runQuery`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ structuredQuery })
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Firestore queryDocs failed for ${parentPath}/${collectionId}: ${res.status} ${text}`);
+  }
+
+  const results = await res.json();
+  return results
+    .filter((r) => r.document)
+    .map((r) => {
+      const parts = r.document.name.split('/');
+      return { id: parts[parts.length - 1], ...fromFirestoreFields(r.document.fields || {}) };
+    });
+}
+
+/**
+ * Finds scheduled campaigns across ALL companies whose send time has
+ * arrived. status == 'scheduled' is an equality filter (unrestricted);
+ * scheduledAt <= now is the query's one allowed inequality field — same
+ * valid pattern as getDueSequenceEnrollments.
+ */
+export async function getDueCampaigns(env, nowDate) {
+  const token = await getGoogleAccessToken(env);
+  const projectId = getProjectId(env);
+
+  const structuredQuery = {
+    from: [{ collectionId: 'campaigns', allDescendants: true }],
+    where: {
+      compositeFilter: {
+        op: 'AND',
+        filters: [
+          {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'scheduled' }
+            }
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'scheduledAt' },
+              op: 'LESS_THAN_OR_EQUAL',
+              value: { timestampValue: nowDate.toISOString() }
+            }
+          }
+        ]
+      }
+    },
+    orderBy: [{ field: { fieldPath: 'scheduledAt' }, direction: 'ASCENDING' }],
+    limit: 100
+  };
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ structuredQuery })
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Firestore getDueCampaigns query failed: ${res.status} ${text}`);
+  }
+
+  const results = await res.json();
+  return results
+    .filter((r) => r.document)
+    .map((r) => {
+      const parts = r.document.name.split('/');
+      const companyId = parts[parts.indexOf('companies') + 1];
+      const campaignId = parts[parts.length - 1];
+      return { companyId, campaignId, ...fromFirestoreFields(r.document.fields || {}) };
+    });
+}
+
+/**
+ * Fetches every document across every company for a given collection group,
+ * no filter — used by jobs that need a full picture (e.g. recomputing
+ * consultant metrics from every lead in every company).
+ *
+ * Single query, capped at 5000 docs. Firestore's runQuery endpoint doesn't
+ * return a page token the way list-style REST calls do — real pagination
+ * would need a cursor built from the last document's field values
+ * (startAt), which adds real complexity for a query this app doesn't need
+ * yet. 5000 is far beyond this app's current lead/consultant volume; if
+ * that ever changes, this is the function to revisit before it silently
+ * starts truncating results.
+ */
+export async function getAllDocsCollectionGroup(env, collectionId) {
+  const token = await getGoogleAccessToken(env);
+  const projectId = getProjectId(env);
+
+  const structuredQuery = {
+    from: [{ collectionId, allDescendants: true }],
+    limit: 5000
+  };
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ structuredQuery })
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Firestore getAllDocsCollectionGroup failed for ${collectionId}: ${res.status} ${text}`);
+  }
+
+  const batch = await res.json();
+  return batch
+    .filter((r) => r.document)
+    .map((r) => {
+      const parts = r.document.name.split('/');
+      const companyId = parts[parts.indexOf('companies') + 1];
+      const id = parts[parts.length - 1];
+      return { companyId, id, ...fromFirestoreFields(r.document.fields || {}) };
+    });
+}
+
+/**
  * Creates (or overwrites) a document at an exact path, e.g.
  * setDoc(env, 'userProfiles/abc123', { companyId: 'x', role: 'admin' })
  */
