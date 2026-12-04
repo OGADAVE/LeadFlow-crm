@@ -102,6 +102,20 @@ service cloud.firestore {
         allow update: if belongsToCompany(companyId); // marking as read
         allow delete: if false;
       }
+
+      match /integrations/{integrationId} {
+        // googleSheetsConfig is readable by the company so the UI can render it.
+        // googleSheetsSecrets holds the OAuth refresh token and must never be
+        // client-readable. All writes go through the Worker (service account).
+        allow read: if belongsToCompany(companyId) && integrationId != 'googleSheetsSecrets';
+        allow write: if false;
+      }
+    }
+
+    // One-time state tokens for the Google OAuth handshake — Worker-only,
+    // since a state token is a bearer credential while the redirect is in flight.
+    match /oauthStates/{state} {
+      allow read, write: if false;
     }
 
     match /userProfiles/{userId} {

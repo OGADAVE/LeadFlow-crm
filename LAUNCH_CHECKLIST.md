@@ -133,3 +133,12 @@ calling it launched:
       the consultant sees less than the admin (per-user targeting working)
 - [ ] Shrink the browser window / test on an actual phone — confirm the sidebar
       collapses and nothing overlaps illegibly
+
+## 6. Google Sheets integration (added after the first checklist pass)
+- [ ] Complete the Google Cloud setup in README.md → "Google Sheets integration"
+      (APIs enabled, consent screen, OAuth client, redirect URI, secret set).
+- [ ] Set `FRONTEND_URL` in `worker/wrangler.toml` to your real hosted URL and redeploy,
+      or the OAuth callback will send people back to localhost.
+- [ ] Add every connecting Google account as a **test user** until the app is verified.
+- [ ] Smoke test: connect a sheet, map columns, "Sync now", confirm leads appear with a
+      `lead_created` timeline entry and the notification fires.

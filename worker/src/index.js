@@ -13,6 +13,14 @@ import { runDueCampaigns } from './routes/sendCampaign.js';
 import { handleRecommendAction } from './routes/recommendAction.js';
 import { handleTriggerMetricsRecompute } from './routes/triggerMetricsRecompute.js';
 import { recomputeConsultantMetrics } from './routes/recomputeConsultantMetrics.js';
+import { handleGoogleOAuthInit } from './routes/googleOAuthInit.js';
+import { handleGoogleOAuthCallback } from './routes/googleOAuthCallback.js';
+import {
+  handleListSpreadsheets, handleListWorksheets, handlePreviewSheet,
+  handleSaveIntegration, handleDisconnect
+} from './routes/googleSheetsConfig.js';
+import { handleGoogleSheetsSyncNow } from './routes/triggerGoogleSheetsSync.js';
+import { runGoogleSheetsSync } from './routes/syncGoogleSheets.js';
 
 // Update this before real launch — with '*', any website can call your
 // Worker's endpoints from a visitor's browser (the ID-token check still
@@ -72,6 +80,22 @@ export default {
         response = await handleRecommendAction(request, env);
       } else if (url.pathname === '/api/trigger-metrics-recompute' && request.method === 'POST') {
         response = await handleTriggerMetricsRecompute(request, env);
+      } else if (url.pathname === '/api/google/oauth-init' && request.method === 'POST') {
+        response = await handleGoogleOAuthInit(request, env);
+      } else if (url.pathname === '/api/google/oauth-callback' && request.method === 'GET') {
+        response = await handleGoogleOAuthCallback(request, env);
+      } else if (url.pathname === '/api/google/list-spreadsheets' && request.method === 'POST') {
+        response = await handleListSpreadsheets(request, env);
+      } else if (url.pathname === '/api/google/list-worksheets' && request.method === 'POST') {
+        response = await handleListWorksheets(request, env);
+      } else if (url.pathname === '/api/google/preview-sheet' && request.method === 'POST') {
+        response = await handlePreviewSheet(request, env);
+      } else if (url.pathname === '/api/google/save-integration' && request.method === 'POST') {
+        response = await handleSaveIntegration(request, env);
+      } else if (url.pathname === '/api/google/disconnect' && request.method === 'POST') {
+        response = await handleDisconnect(request, env);
+      } else if (url.pathname === '/api/google/sync-now' && request.method === 'POST') {
+        response = await handleGoogleSheetsSyncNow(request, env);
       } else {
         response = new Response(JSON.stringify({ error: 'Not found' }), {
           status: 404,
@@ -102,6 +126,7 @@ export default {
       ctx.waitUntil(runSequenceSend(env));
       ctx.waitUntil(runDueCampaigns(env));
       ctx.waitUntil(recomputeConsultantMetrics(env));
+      ctx.waitUntil(runGoogleSheetsSync(env));
     }
   }
 };

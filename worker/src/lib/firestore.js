@@ -426,6 +426,38 @@ export async function getAllDocsCollectionGroup(env, collectionId) {
 }
 
 /**
+ * Every company's googleSheetsConfig that is connected with syncing on. Queries
+ * the 'integrations' collection group; the EQUAL filters naturally exclude each
+ * company's googleSheetsSecrets doc (it has neither field).
+ */
+export async function getConnectedGoogleSheetsConfigs(env) {
+  const token = await getGoogleAccessToken(env);
+  const structuredQuery = {
+    from: [{ collectionId: 'integrations', allDescendants: true }],
+    where: { compositeFilter: { op: 'AND', filters: [
+      { fieldFilter: { field: { fieldPath: 'connected' }, op: 'EQUAL', value: { booleanValue: true } } },
+      { fieldFilter: { field: { fieldPath: 'syncEnabled' }, op: 'EQUAL', value: { booleanValue: true } } }
+    ] } },
+    limit: 500
+  };
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${getProjectId(env)}/databases/(default)/documents:runQuery`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery })
+    }
+  );
+  if (!res.ok) throw new Error(`Firestore getConnectedGoogleSheetsConfigs failed: ${res.status} ${await res.text()}`);
+  return (await res.json())
+    .filter((r) => r.document)
+    .map((r) => {
+      const parts = r.document.name.split('/');
+      return { companyId: parts[parts.indexOf('companies') + 1], ...fromFirestoreFields(r.document.fields || {}) };
+    });
+}
+
+/**
  * Creates (or overwrites) a document at an exact path, e.g.
  * setDoc(env, 'userProfiles/abc123', { companyId: 'x', role: 'admin' })
  */

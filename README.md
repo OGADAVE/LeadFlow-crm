@@ -471,3 +471,53 @@ Note on Analytics: Email Performance is computed from the last 1,000 timeline ev
 across the whole company (a fixed window, not a true all-time total) — fine at current
 volume, but worth revisiting with a proper aggregation approach if the company ever
 generates enough email activity to blow past that window.
+
+## Google Sheets integration
+**Settings → Integrations → Google Sheets** (admin only). Connect an existing Google
+Spreadsheet and LeadFlow imports its rows as leads — the website, landing page, or form
+feeding that sheet needs no changes.
+
+**Flow:** Connect Google Account → pick Spreadsheet → pick Worksheet → map columns →
+Save & Start Sync. Rows already in the sheet are imported on the first sync; after that,
+only rows added since. Imported leads get a `lead_created` timeline event, auto-enroll
+in matching active sequences, and one summary notification fires per sync.
+
+**How it works**
+- OAuth runs entirely in the Worker (`worker/src/lib/googleSheets.js`,
+  `routes/googleOAuth*.js`); the client secret never reaches the browser. The frontend asks
+  `/api/google/oauth-init` for a consent URL (a one-time `state` token is stored in
+  `oauthStates`), redirects to Google, and Google returns to `/api/google/oauth-callback`.
+- The **refresh token** is stored in `companies/{id}/integrations/googleSheetsSecrets`.
+  Firestore rules deny all client reads of that doc (and all client writes to the whole
+  `integrations` path). The non-secret config (`googleSheetsConfig`) is company-readable so
+  the UI can render it; every change to it goes through the Worker.
+- **Sync** (`routes/syncGoogleSheets.js`) runs on the hourly Cron tick, plus a manual
+  "Sync now". It re-reads the whole sheet and imports rows past the last-synced count.
+  It is polling-based — Google Sheets can't push to a simple OAuth app — so new leads appear
+  within the hour, not instantly.
+- Rows without a mapped name are skipped. An unrecognized/empty `source` defaults to
+  `website`. Budget isn't mapped yet.
+
+**Setup (one-time, you)**
+1. Google Cloud Console → create/select a project → **APIs & Services → Library** → enable
+   **Google Sheets API** and **Google Drive API**.
+2. **OAuth consent screen** → External → fill in app name/support email → add scopes
+   `.../auth/spreadsheets.readonly` and `.../auth/drive.metadata.readonly` → while in
+   **Testing**, add every Google account that will connect as a **test user** (limit 100).
+3. **Credentials → Create credentials → OAuth client ID → Web application.** Under
+   *Authorized redirect URIs* add exactly:
+   `https://leadflow-api.leadflow-crm.workers.dev/api/google/oauth-callback`
+4. Put the **Client ID** in `worker/wrangler.toml` (`GOOGLE_CLIENT_ID`) and the **Client
+   secret** in a Worker secret: `cd worker && npx wrangler secret put GOOGLE_CLIENT_SECRET`
+5. Set `FRONTEND_URL` in `wrangler.toml` to where the app is hosted (default is
+   `http://localhost:5173`), then `npx wrangler deploy`.
+6. `firebase deploy --only firestore:rules,firestore:indexes` (new `integrations` rules and
+   index).
+
+**Known limits:** in Testing mode only listed test users can connect; letting arbitrary
+companies connect their own Google accounts requires Google's OAuth verification (privacy
+policy URL, homepage, and review, since these scopes are classed sensitive). Drive access
+is metadata-only, but a narrower Google Picker + `drive.file` flow would be more
+privacy-friendly. Whole-sheet re-reads are fine for lead sheets but not for huge ones.
+This was verified by build and syntax checks only — it needs a live end-to-end test against
+real Google credentials, which I can't do from here.

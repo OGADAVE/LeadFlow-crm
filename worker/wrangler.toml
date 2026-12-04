@@ -9,6 +9,13 @@ compatibility_date = "2026-01-01"
 [vars]
 WORKER_URL = "https://leadflow-api.leadflow-crm.workers.dev"
 
+# Where the Google OAuth callback sends the browser back to after connecting
+# Google Sheets. Change to your real hosted frontend URL (see LAUNCH_CHECKLIST.md).
+FRONTEND_URL = "http://localhost:5173"
+
+# Google Sheets integration — a public identifier, not a secret.
+GOOGLE_CLIENT_ID = "REPLACE_WITH_YOUR_GOOGLE_OAUTH_CLIENT_ID"
+
 # Which AI provider the abstraction in src/lib/aiProvider.js uses. Gemini is
 # the default — its free tier (up to 1,500 requests/day) is much more
 # generous than OpenAI's for this stage. OpenAI is also fully implemented;
@@ -23,6 +30,8 @@ GEMINI_MODEL = "gemini-2.0-flash"
 #                                    Generate new private key
 #   BREVO_API_KEY                  — from app.brevo.com → SMTP & API → API Keys
 #   GEMINI_API_KEY                 — from aistudio.google.com → Get API Key
+#   GOOGLE_CLIENT_SECRET           — Google Cloud Console → APIs & Services →
+#                                    Credentials → your OAuth client (see README)
 #   OPENAI_API_KEY                 — only needed if you switch AI_PROVIDER back
 #                                    to "openai" — from platform.openai.com → API Keys
 
